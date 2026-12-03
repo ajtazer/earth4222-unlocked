@@ -61,3 +61,4 @@ ok "names DNS 2.90" 'grep -q /run/wiz/dnsmasq /proc/$(cat dns.pid)/cmdline'
 ok "IP $IP :80 x3"  '[ "$(iptables -t nat -S PREROUTING | grep -c -- "-d $IP/32 .*--dport 80 ")" = 3 ]'
 ok "bulb reachable" 'printf "GET /api?a=status HTTP/1.0\r\n\r\n" | ./sh | grep -q result'
 ok "fibre logger"   'kill -0 $(cat flog.pid)'
+ok "tv listener"    'printf "GET /api?a=tv&k=ping HTTP/1.0\r\n\r\n" | ./sh | grep -q "\"ok\":true"'  # Mac: tv-arm.sh

@@ -1,0 +1,17 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "pulsing-dot",
+        "value": "*",
+        "files": [
+          "router/pages/fibre.html"
+        ],
+        "createdAt": "2026-12-03T12:37:02.054Z",
+        "reason": "prior decision, commit 704238a (router/.impeccable/config.json): beat dot marks the live MPCP clock, which ticks visibly beside it; liveness is real, not decorative"
+      }
+    ]
+  }
+}

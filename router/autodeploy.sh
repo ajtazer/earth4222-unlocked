@@ -6,6 +6,8 @@ LOG=/tmp/wiz-autodeploy.log
 
 # router not reachable (away from home) -> try again next time
 ping -c1 -t2 192.168.1.1 >/dev/null 2>&1 || exit 0
+# TV remote listener dies whenever the TV reboots; re-arm it (no-op if up, quick exit if the TV is off)
+./tv-arm.sh >/dev/null 2>&1 || true
 # already up? the one-at-a-time server can refuse a lone request, so only treat it as down
 # after several misses — a needless redeploy means a needless SSH login, which risks the lockout
 for i in 1 2 3 4 5; do

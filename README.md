@@ -35,6 +35,7 @@ Mac / wide screens (two columns):
 ## What it does
 - **Bulb** — on/off, brightness, white temperature, colours, WiZ scenes and speed, sleep timer.
 - **Devices** — who's on Wi-Fi with a device-type icon (phone, computer, TV, smart home, router) and OS guessed from its name and Wi-Fi chip, band, signal, live ↓/↑ speed and data since joining (from the Wi-Fi driver's `/proc/wlan*/sta_info`), wired devices from the bridge table.
+- **TV** — a remote for an Android TV: arrows, OK, Back, Home, play/pause, rewind/forward, volume, mute, standby (arrow keys work too on a computer). The router can't speak ADB (every connection needs an RSA signature, and it has no crypto tools), so the TV runs its own listener: its built-in toybox `nc -L` and a whitelisted key script, started over adb from the Mac. The router finds the TV by MAC, so DHCP can move it.
 - **Fibre** — a live optical scope: receive/transmit power, temperature, voltage and laser bias via the router's own `diag` tool with a healthy/weak/critical verdict, a link-budget headroom bar, your EPON **LLID** and the **MPCP clock** (the 16 ns-tick counter the OLT keeps the ONT synced to) ticking live, and a 24 h laser-health chart (Rx + bias) from a background logger.
 - **Internet-down alarm** — pings out every 20 s; on an outage the bulb blinks and stays red, then returns to what it showed before.
 - **`http://tazer`** — a spare LAN IP on the router, port 80 redirected to the app, and our own `dnsmasq` 2.90 answering the name and serving all LAN DNS via Google DNS (8.8.8.8/8.8.4.4).
@@ -42,12 +43,14 @@ Mac / wide screens (two columns):
 ## Layout
 ```
 router/            everything that runs on the router (all in RAM: /run/wiz)
-  wiz.sh           HTTP handler + bulb/devices/fibre/timer API + alarm loop (deployed as /run/wiz/sh)
+  wiz.sh           HTTP handler + bulb/tv/devices/fibre/timer API + alarm loop (deployed as /run/wiz/sh)
   up.sh            starts the server, the alarm, the name/DNS setup; prints a checklist
   deploy.sh        copies it all to the router and runs up.sh (run again after a router reboot)
   build-dnsmasq.sh builds router/dnsmasq: static soft-float MIPS dnsmasq 2.90 (needs zig); deploy.sh ships it
-  config.example.sh  copy to config.sh: your bulb's MAC and fallback IP (config.sh is git-ignored)
-  pages/           the web app: home, bulb, devices, fibre + style.css
+  config.example.sh  copy to config.sh: your bulb's and TV's MAC and fallback IP (config.sh is git-ignored)
+  tvkey.sh         runs on the TV: one key word per connection -> `input keyevent` (whitelist only)
+  tv-arm.sh        starts tvkey.sh on the TV over adb (again after a TV reboot; autodeploy.sh does that)
+  pages/           the web app: home, bulb, tv, devices, fibre + style.css
   PRODUCT.md       product brief (impeccable design skill)
 bulb.sh, make_shortcut.py, Bulb.shortcut   macOS Shortcuts menu that talks to the bulb directly
 firmware/          read-only dump of the router: flash partitions, settings XML (credentials masked), vendor web server
@@ -59,6 +62,7 @@ archive/           things that didn't work, with notes (captive-portal welcome p
 1. `cp router/config.example.sh router/config.sh` and fill in your bulb's MAC.
 2. `router/deploy.sh` (asks for the router's root password once).
 3. Open `http://tazer` on any device on the Wi-Fi.
+4. Optional, TV remote: turn on ADB over the network on the TV (Developer options), add its MAC to `config.sh`, run `router/tv-arm.sh` and allow the adb prompt on the TV once.
 
 Everything lives in router RAM, so a **router reboot wipes it** — run `deploy.sh` again. The router's
 rootfs is read-only and its only boot hook runs custom code in GPON mode only (this is an EPON line), so it

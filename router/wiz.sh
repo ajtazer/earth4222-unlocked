@@ -3,11 +3,18 @@
 #   GET /                          control page
 #   GET /api?a=set&state=on|off|toggle&dimming=&temp=&r=&g=&b=&c=&w=&sceneId=&speed=
 #   GET /api?a=status              GET /api?a=timer&min=N  (0 cancels)
+#   GET /api?a=tv&k=up|down|left|right|ok|back|home|play|rew|ff|volup|voldown|mute|power|ping
 D=/run/wiz; T=$D/timer; CR=$(printf '\r')
-. $D/config.sh  # BULB_MAC, BULB_IP (not in git; see config.example.sh)
+. $D/config.sh  # BULB_MAC, BULB_IP, TV_MAC, TV_IP (not in git; see config.example.sh)
+
+# DHCP moves devices around: find one by MAC in ARP (a live 0x2 entry first, else any), else the fallback IP
+ipof() {
+  i=$(awk -v m="$1" 'tolower($4) == m { if ($3 == "0x2") { print $1; f = 1; exit } if (a == "") a = $1 } END { if (!f && a != "") print a }' /proc/net/arp)
+  echo "${i:-$2}"
+}
 
 send() {  # GNU netcat never exits in UDP mode: wait up to 1s for the reply, then kill it
-  B=$(awk -v m="$BULB_MAC" 'tolower($4)==m{print $1}' /proc/net/arp); B=${B:-$BULB_IP}  # find bulb by MAC
+  B=$(ipof "$BULB_MAC" "$BULB_IP")
   f=$D/r.$$.$RANDOM; : > $f
   printf '%s' "$1" | netcat -u -n $B 38899 > $f 2>/dev/null &
   p=$!; i=0
@@ -163,6 +170,9 @@ fibre) r=$(fibrejson) ;;
 fibrelog)  # laser-health history: "epoch rx tx temp bias" lines -> JSON array
   r="{\"samples\":[$(awk '{printf "%s[%s,%s,%s,%s,%s]", sep, $1, $2, $3, $4, $5; sep=","}' $D/fibrelog 2>/dev/null)]}" ;;
 devices) r="{\"devices\":$(devarray)}" ;;
+tv)  # remote: one key word to the TV's own listener (tvkey.sh, started by tv-arm.sh), which whitelists it
+  o=$(echo "$(arg k)" | netcat -w 4 $(ipof "$TV_MAC" "$TV_IP") 8099 2>/dev/null)
+  case "$o" in ok*) r='{"ok":true}' ;; bad*) r='{"error":"unknown key"}' ;; *) r='{"error":"tv not reachable"}' ;; esac ;;
 home)  # everything the home page shows, in one request
   b=$(send "$GET")
   r="{\"bulb\":${b:-null},\"net\":$(netjson),\"devices\":$(devarray),\"fibre\":$(fibrejson)}" ;;
