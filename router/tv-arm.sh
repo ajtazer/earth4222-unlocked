@@ -11,8 +11,9 @@ M=$(echo "$TV_MAC" | sed -E 's/(^|:)0([0-9a-f])/\1\2/g')   # macOS arp drops lea
 IP=$(arp -an | awk -v m="$M" 'tolower($4)==m{gsub(/[()]/,"",$2);print $2;exit}'); IP=${IP:-$TV_IP}
 nc -z -G 2 "$IP" 8099 2>/dev/null && { echo "TV listener already up ($IP)"; exit 0; }
 nc -z -G 2 "$IP" 5555 2>/dev/null || { echo "TV not reachable at $IP (off, or network debugging disabled)"; exit 1; }
-"$ADB" connect "$IP:5555" >/dev/null
+# a long-running adb server can get stuck ("No route to host" while nc gets through): restart it once
+"$ADB" connect "$IP:5555" | grep -q "connected to" || { "$ADB" kill-server; "$ADB" connect "$IP:5555" >/dev/null; }
 "$ADB" -s "$IP:5555" push tvkey.sh /data/local/tmp/tvkey.sh >/dev/null
-# [c]: keeps pkill from matching (and killing) this very shell, whose command line contains the pattern
-"$ADB" -s "$IP:5555" shell 'pkill -f "n[c] -L -p 8099"; nohup nc -L -p 8099 sh /data/local/tmp/tvkey.sh </dev/null >/dev/null 2>&1 & sleep 1; true'
+# ^: only the listener's own command line starts with "nc"; this wrapper shell's (sh -c ...) contains it too, unanchored pkill kills itself
+"$ADB" -s "$IP:5555" shell 'pkill -f "^nc -L -p 8099"; nohup nc -L -p 8099 sh /data/local/tmp/tvkey.sh </dev/null >/dev/null 2>&1 & sleep 1; true'
 [ "$(echo ping | nc -w 3 "$IP" 8099)" = ok ] && echo "TV listener up ($IP)" || { echo "TV listener FAILED ($IP)"; exit 1; }
