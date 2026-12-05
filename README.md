@@ -52,6 +52,7 @@ router/            everything that runs on the router (all in RAM: /run/wiz)
   tv-arm.sh        starts tvkey.sh on the TV over adb (again after a TV reboot; autodeploy.sh does that)
   pages/           the web app: home, bulb, tv, devices, fibre + style.css
   PRODUCT.md       product brief (impeccable design skill)
+tv-app/            tvarm: hidden TV app that restarts tvkey.sh at boot and every 15 min (via the TV's own adb); build.sh, no Gradle
 bulb.sh, make_shortcut.py, Bulb.shortcut   macOS Shortcuts menu that talks to the bulb directly
 firmware/          read-only dump of the router: flash partitions, settings XML (credentials masked), vendor web server
 network/           Wi-Fi + internet diagnostics (diag.sh, netdiag.sh, dnsbench.sh) and the 2026-11-25 before/after results
@@ -63,6 +64,7 @@ archive/           things that didn't work, with notes (captive-portal welcome p
 2. `router/deploy.sh` (asks for the router's root password once).
 3. Open `http://tazer` on any device on the Wi-Fi.
 4. Optional, TV remote: turn on ADB over the network on the TV (Developer options), add its MAC to `config.sh`, run `router/tv-arm.sh` and allow the adb prompt on the TV once.
+   To survive TV reboots without the Mac: `tv-app/build.sh`, `adb install tv-app/tvarm.apk`, `adb shell am start -n com.tazer.tvarm/.ArmActivity`, then allow its adb prompt (Always allow).
 
 Everything lives in router RAM, so a **router reboot wipes it** — run `deploy.sh` again. The router's
 rootfs is read-only and its only boot hook runs custom code in GPON mode only (this is an EPON line), so it

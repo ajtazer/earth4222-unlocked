@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- tvarm: no launcher icon. Keeps the TV's key listener (router/tvkey.sh on :8099) running across TV reboots. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.tazer.tvarm" android:versionCode="1" android:versionName="1">
+  <uses-sdk android:minSdkVersion="21" android:targetSdkVersion="30"/>
+  <uses-permission android:name="android.permission.INTERNET"/>
+  <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
+  <uses-feature android:name="android.software.leanback" android:required="false"/>
+  <uses-feature android:name="android.hardware.touchscreen" android:required="false"/>
+  <application android:label="tvarm" android:allowBackup="false">
+    <!-- started once after install (adb shell am start): leaves the "stopped" state and approves its adb key -->
+    <activity android:name=".ArmActivity" android:exported="true" android:excludeFromRecents="true" android:theme="@android:style/Theme.Translucent.NoTitleBar"/>
+    <receiver android:name=".Arm" android:exported="true">
+      <intent-filter><action android:name="android.intent.action.BOOT_COMPLETED"/></intent-filter>
+    </receiver>
+  </application>
+</manifest>

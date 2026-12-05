@@ -7,3 +7,7 @@ router/.impeccable/reference/
 router/.impeccable/questions/
 router/.impeccable/brief-body.md
 router/.impeccable/decision.json
+tv-app/build/
+tv-app/*.keystore
+tv-app/tvarm.apk
+tv-app/*.idsig
