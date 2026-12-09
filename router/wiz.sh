@@ -4,8 +4,9 @@
 #   GET /api?a=set&state=on|off|toggle&dimming=&temp=&r=&g=&b=&c=&w=&sceneId=&speed=
 #   GET /api?a=status              GET /api?a=timer&min=N  (0 cancels)
 #   GET /api?a=tv&k=up|down|left|right|ok|back|home|play|rew|ff|volup|voldown|mute|power|ping
+#   GET /api?a=gimbal&k=up|down|left|right|center|lock|follow|fpv|ping
 D=/run/wiz; T=$D/timer; CR=$(printf '\r')
-. $D/config.sh  # BULB_MAC, BULB_IP, TV_MAC, TV_IP (not in git; see config.example.sh)
+. $D/config.sh  # BULB_MAC, BULB_IP, TV_MAC, TV_IP, GIMBAL_MAC, GIMBAL_IP (not in git; see config.example.sh)
 
 # DHCP moves devices around: find one by MAC in ARP (a live 0x2 entry first, else any), else the fallback IP
 ipof() {
@@ -86,7 +87,9 @@ q=${path#*\?}; [ "$q" = "$path" ] && q=""
 arg() { echo "&$q" | sed -n "s/.*&$1=\([a-z0-9]*\).*/\1/p"; }
 
 # Content-Length lets the client finish and hang up first; netcat closes with a TCP reset,
-# which would otherwise wipe the unread response. usleep gives it time to do so.
+# which would otherwise wipe the unread response. A fixed pause (was 150 ms) cut ~1 in 3 pages short on
+# Wi-Fi (slow ACKs), so wait for the client's hang-up instead: read returns at EOF, at most 2 s.
+fin() { read -t 2 -r _; exit 0; }
 reply() { printf 'HTTP/1.0 %s\r\nContent-Type: %s\r\nContent-Length: %s\r\nConnection: close\r\n\r\n' "$1" "$2" "$3"; }
 # pages: / -> home, /<name> -> pages/<name>.html, /style.css
 route=${path%%\?*}
@@ -94,14 +97,14 @@ case "$route" in
 /) page=home ;;
 /api) page="" ;;
 /style.css) printf 'HTTP/1.0 200 OK\r\nContent-Type: text/css\r\nContent-Length: %s\r\nCache-Control: max-age=3600\r\nConnection: close\r\n\r\n' $(wc -c < $D/pages/style.css)
-  cat $D/pages/style.css; usleep 150000; exit 0 ;;
+  cat $D/pages/style.css; fin ;;
 *) page=${route#/}; case "$page" in '' | *[!a-z0-9]*) page=missing ;; esac ;;
 esac
 if [ -n "$page" ]; then
   f=$D/pages/$page.html
   if [ -f "$f" ]; then reply "200 OK" text/html $(wc -c < $f); cat $f
   else reply "404 Not Found" text/plain 0; fi
-  usleep 150000; exit 0
+  fin
 fi
 
 # data builders, shared by single endpoints and the combined home call
@@ -173,6 +176,10 @@ devices) r="{\"devices\":$(devarray)}" ;;
 tv)  # remote: one key word to the TV's own listener (tvkey.sh, started by tv-arm.sh), which whitelists it
   o=$(echo "$(arg k)" | netcat -w 4 $(ipof "$TV_MAC" "$TV_IP") 8099 2>/dev/null)
   case "$o" in ok*) r='{"ok":true}' ;; bad*) r='{"error":"unknown key"}' ;; *) r='{"error":"tv not reachable"}' ;; esac ;;
+gimbal)  # DJI gimbal remote: one key word to the Mac holding its Bluetooth link (tripathi/gimbal_server.py), which whitelists it
+  o=$(echo "$(arg k)" | netcat -w 4 $(ipof "$GIMBAL_MAC" "$GIMBAL_IP") 8098 2>/dev/null)
+  bt=$(echo "$o" | sed -n 's/^ok \([0-9]*\).*/\1/p')  # "ok 85" = battery %
+  case "$o" in ok*) r="{\"ok\":true,\"battery\":${bt:-null}}" ;; bad*) r='{"error":"unknown key"}' ;; nogimbal*) r='{"error":"gimbal off"}' ;; *) r='{"error":"mac off"}' ;; esac ;;
 home)  # everything the home page shows, in one request
   b=$(send "$GET")
   r="{\"bulb\":${b:-null},\"net\":$(netjson),\"devices\":$(devarray),\"fibre\":$(fibrejson)}" ;;
@@ -192,4 +199,4 @@ esac
 [ -n "$r" ] || r='{"error":"bulb not responding"}'
 left=0; [ -f $T ] && left=$(( ($(cat $T) - $(date +%s) + 59) / 60 ))
 body="${r%\}},\"timer_min_left\":$left}"
-reply "200 OK" application/json $(( ${#body} + 1 )); echo "$body"; usleep 150000
+reply "200 OK" application/json $(( ${#body} + 1 )); echo "$body"; fin
