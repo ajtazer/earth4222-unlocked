@@ -23,6 +23,17 @@
   .keys .main { background: var(--action); color: var(--on-action); }
   .keys .main .i { width: 2rem; height: 2rem; stroke-width: 2.25; }
   .pad .i { width: 1.75rem; height: 1.75rem; stroke-width: 2.25; }
+  [hidden] { display: none !important; }
+  .kb { display: flex; align-items: center; justify-content: center; gap: .5rem; width: 100%; min-height: 3.75rem; border: 0; border-radius: var(--r-ctl);
+    background: var(--well); color: var(--ink); font-size: .9375rem; font-weight: 600; cursor: pointer; touch-action: manipulation;
+    transition: transform .16s cubic-bezier(.2, .8, .2, 1); }
+  .kb:active { transform: scale(.97); }
+  .kb .i { width: 1.5rem; height: 1.5rem; }
+  #ktext { display: block; width: 100%; min-height: 3.25rem; padding: 0 .875rem; border: 1px solid var(--border); border-radius: var(--r-ctl);
+    background: var(--well); color: var(--ink); font: inherit; -webkit-appearance: none; appearance: none; }
+  #ktext::placeholder { color: var(--ink-3); }
+  #kform .send { color: var(--action-ink); box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--action) 55%, transparent); }
+  #khide { margin-top: .875rem; }
 </style>
 </head>
 <body>
@@ -62,6 +73,19 @@
     <button data-k="volup"><svg class="i" viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9zM17 12h4M19 10v4"/></svg>Up</button>
   </div>
 </section>
+
+<section class="card" aria-label="Keyboard">
+  <h2>Keyboard</h2>
+  <button type="button" class="kb" id="kbtn" aria-expanded="false" aria-controls="kform"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 10h.01M11 10h.01M15 10h.01M8 14h8"/></svg>Type on TV</button>
+  <form id="kform" hidden>
+    <input type="text" id="ktext" placeholder="Type here" aria-label="Text to type on the TV" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="send" maxlength="200">
+    <div class="keys two">
+      <button type="button" data-k="del"><svg class="i" viewBox="0 0 24 24"><path d="M20 6H10l-6 6 6 6h10a1 1 0 0 0 1-1V7a1 1 0 0 0-1-1zM17 10l-4 4M13 10l4 4"/></svg>Delete</button>
+      <button type="submit" class="send"><svg class="i" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg>Send</button>
+    </div>
+    <button type="button" class="link" id="khide">Hide keyboard</button>
+  </form>
+</section>
 <nav class="tabs" aria-label="Sections">
   <a href="/"><svg class="i" viewBox="0 0 24 24"><path d="M4 10.5 12 4l8 6.5V20h-5v-6H9v6H4z"/></svg>Home</a>
   <a href="/bulb"><svg class="i" viewBox="0 0 24 24"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.6 10.8c.7.6 1.1 1.3 1.1 2.2h5c0-.9.4-1.6 1.1-2.2A6 6 0 0 0 12 3z"/></svg>Bulb</a>
@@ -81,16 +105,41 @@ async function api(q, tries = 10) {
 }
 function show(j) {
   const ok = j && j.ok;
-  $("line").textContent = ok ? "Ready" : "Can't reach the TV. Is it switched on?";
+  $("line").textContent = ok ? "Ready" : j && j.error === "bad text" ? "The TV didn't take that text." : "Can't reach the TV. Is it switched on?";
   $("line").className = ok ? "" : "err";
 }
 // presses go out one after another, so a quick left-left-down arrives in that order
 let queue = Promise.resolve();
 const press = k => queue = queue.then(() => api("tv&k=" + k)).then(show, () => show(null));
 for (const b of document.querySelectorAll("[data-k]")) b.onclick = () => press(b.dataset.k);
+
+// keyboard: the text goes out as hex of its ASCII bytes; `input text` on the TV can type printable ASCII only
+const kform = $("kform"), ktext = $("ktext"), kbtn = $("kbtn");
+const PLAIN = { "‘": "'", "’": "'", "‚": "'", "“": '"', "”": '"', "„": '"', "–": "-", "—": "-", "…": "..." };  // phone keyboards send curly ones
+function toHex(s) {
+  let h = "";
+  for (const ch of s) for (const c of (PLAIN[ch] || ch)) {
+    const n = c.codePointAt(0);
+    if (n >= 32 && n <= 126) h += (n < 16 ? "0" : "") + n.toString(16);
+  }
+  return h;
+}
+const keyOpen = open => { kform.hidden = !open; kbtn.hidden = open; kbtn.setAttribute("aria-expanded", open); if (open) ktext.focus(); };
+kbtn.onclick = () => keyOpen(true);
+$("khide").onclick = () => { keyOpen(false); kbtn.focus(); };
+kform.onsubmit = e => {
+  e.preventDefault();
+  const h = toHex(ktext.value);
+  if (!h) { $("line").textContent = "Nothing to type — the TV takes letters, numbers and symbols only."; $("line").className = "err"; ktext.focus(); return; }
+  queue = queue.then(() => api("type&h=" + h)).then(j => { show(j); if (j && j.ok) ktext.value = ""; }, () => show(null));
+  ktext.focus();
+};
 // keyboard, for when it's open on the Mac
 const KEYS = { ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right", Enter: "ok", " ": "play", Backspace: "back", Escape: "back" };
-document.onkeydown = e => { const k = KEYS[e.key]; if (k && !e.metaKey && !e.ctrlKey) { e.preventDefault(); press(k); } };
+document.onkeydown = e => {
+  if (e.target === ktext) { if (e.key === "Escape") keyOpen(false); return; }  // typing in the box types, it doesn't press the remote
+  const k = KEYS[e.key]; if (k && !e.metaKey && !e.ctrlKey) { e.preventDefault(); press(k); }
+};
 press("ping");
 </script>
 </body>

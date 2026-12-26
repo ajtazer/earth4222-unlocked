@@ -3,7 +3,8 @@
 #   GET /                          control page
 #   GET /api?a=set&state=on|off|toggle&dimming=&temp=&r=&g=&b=&c=&w=&sceneId=&speed=
 #   GET /api?a=status              GET /api?a=timer&min=N  (0 cancels)
-#   GET /api?a=tv&k=up|down|left|right|ok|back|home|play|rew|ff|volup|voldown|mute|power|ping
+#   GET /api?a=tv&k=up|down|left|right|ok|back|home|play|rew|ff|volup|voldown|mute|power|del|ping
+#   GET /api?a=type&h=<hex>        keyboard: type text (h = hex of its printable ASCII bytes)
 #   GET /api?a=gimbal&k=up|down|left|right|center|lock|follow|fpv|ping
 D=/run/wiz; T=$D/timer; CR=$(printf '\r')
 . $D/config.sh  # BULB_MAC, BULB_IP, TV_MAC, TV_IP, GIMBAL_MAC, GIMBAL_IP (not in git; see config.example.sh)
@@ -176,6 +177,9 @@ devices) r="{\"devices\":$(devarray)}" ;;
 tv)  # remote: one key word to the TV's own listener (tvkey.sh, started by tv-arm.sh), which whitelists it
   o=$(echo "$(arg k)" | netcat -w 4 $(ipof "$TV_MAC" "$TV_IP") 8099 2>/dev/null)
   case "$o" in ok*) r='{"ok":true}' ;; bad*) r='{"error":"unknown key"}' ;; *) r='{"error":"tv not reachable"}' ;; esac ;;
+type)  # keyboard: hex ASCII -> tvkey.sh `input text`. Hex stays inside arg()'s [a-z0-9], so no quoting crosses either shell
+  o=$(echo "t$(arg h)" | netcat -w 4 $(ipof "$TV_MAC" "$TV_IP") 8099 2>/dev/null)
+  case "$o" in ok*) r='{"ok":true}' ;; bad*) r='{"error":"bad text"}' ;; *) r='{"error":"tv not reachable"}' ;; esac ;;
 gimbal)  # DJI gimbal remote: one key word to the Mac holding its Bluetooth link (tripathi/gimbal_server.py), which whitelists it
   o=$(echo "$(arg k)" | netcat -w 4 $(ipof "$GIMBAL_MAC" "$GIMBAL_IP") 8098 2>/dev/null)
   bt=$(echo "$o" | sed -n 's/^ok \([0-9]*\).*/\1/p')  # "ok 85" = battery %
